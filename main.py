@@ -4,7 +4,12 @@ import asyncio
 import logging
 import signal
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import (
+    BotCommand,
+    BotCommandScopeChat,
+    InlineKeyboardButton,
+    InlineKeyboardMarkup,
+)
 
 from src.bot import build_application
 from src.config import Settings
@@ -57,6 +62,25 @@ async def run_bot() -> None:
     me = await app.bot.get_me()
     bot_username_holder["username"] = me.username or ""
     logger.info("Bot API connected as @%s", bot_username_holder["username"])
+
+    owner_commands = [
+        BotCommand("assign", "Assign username: /assign <number> <@user> <time>"),
+        BotCommand("new", "Interactive assignment wizard"),
+        BotCommand("list", "View pending & active assignments"),
+        BotCommand("reclaim", "Reclaim username back to owner now"),
+        BotCommand("extend", "Extend an active assignment timeline"),
+        BotCommand("cancel", "Cancel a pending request"),
+        BotCommand("status", "Check assignment status"),
+        BotCommand("fragment_check", "Check Fragment cookie session"),
+        BotCommand("format", "Show exact /assign command format"),
+    ]
+    await app.bot.set_my_commands([BotCommand("start", "Open assignment offer")])
+    try:
+        await app.bot.set_my_commands(
+            owner_commands, scope=BotCommandScopeChat(chat_id=settings.owner_id)
+        )
+    except Exception as exc:
+        logger.debug("Could not set owner-scoped commands yet: %s", exc)
 
     service.scheduler.start()
     restored = await service.scheduler.restore_active_jobs()
