@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import os
 import signal
 
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
@@ -25,9 +24,7 @@ async def run_bot() -> None:
     settings = Settings.from_env()
     store = AssignmentStore(settings.db_path)
     telethon = TelethonService(settings)
-    adapter = UsernameLifecycleAdapter(
-        settings, webhook_url=os.getenv("FRAGMENT_WEBHOOK_URL", "")
-    )
+    adapter = UsernameLifecycleAdapter(settings)
 
     bot_username_holder = {"username": ""}
 

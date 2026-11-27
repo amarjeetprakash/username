@@ -35,7 +35,7 @@ Or use `/new` for an interactive step-by-step wizard.
    - Notifies the target user that their timeline ended and notifies `OWNER_ID` (with a direct `fragment.com/username/<name>` link if Fragment wallet confirmation is needed).
 5. **Crash-safe recovery:** On startup, any active assignments that expired while the bot was offline are immediately reclaimed.
 
-> **Note on Fragment / TON NFT Usernames:** Telegram's Bot API cannot message raw phone numbers or transfer TON NFTs. This project uses your Telethon user session for phone lookup/DM and MTProto collectible toggling. Because Fragment NFT transfers require TON wallet signing on `fragment.com`, you can either plug in your own signer via `FRAGMENT_WEBHOOK_URL`, bind usernames via `channel:<id>`, or use the default hybrid mode with one-tap Fragment links.
+> **Note on Fragment / TON NFT Usernames:** You can configure direct Fragment web-session cookies (`FRAGMENT_STEL_SSID`, `FRAGMENT_STEL_TOKEN`, `FRAGMENT_STEL_TON_TOKEN` in `.env`) so the bot calls `fragment.com/api` directly for assignment & reclaim (verify anytime with `/fragment_check`), plug in a custom TON signer via `FRAGMENT_WEBHOOK_URL`, or use `channel:<id>` / assisted mode. Note that Fragment restricts browser-session assignments to destinations permitted by your logged-in Telegram/TON wallet session.
 
 ## Setup
 
@@ -49,6 +49,7 @@ Or use `/new` for an interactive step-by-step wizard.
    - `BOT_TOKEN` (from `@BotFather`)
    - `OWNER_ID` (your numeric Telegram ID from `@userinfobot`)
    - `API_ID`, `API_HASH`, `OWNER_PHONE` (from `https://my.telegram.org`)
+   - *(Optional for direct Fragment API calls)* `FRAGMENT_STEL_SSID`, `FRAGMENT_STEL_TOKEN`, `FRAGMENT_STEL_TON_TOKEN` from `fragment.com` DevTools → Cookies
 3. Sign in once with the owner Telegram account to create the Telethon session:
    ```powershell
    python scripts/login_session.py
@@ -68,6 +69,7 @@ Or use `/new` for an interactive step-by-step wizard.
 - `/extend <id_or_@username> <duration>` — Extend an active assignment timeline
 - `/cancel <id_or_@username>` — Cancel a pending request (or reclaim if active)
 - `/status <id_or_@username>` — Show detailed assignment status
+- `/fragment_check` — Verify whether your Fragment session cookies are active
 
 ## Running Tests
 

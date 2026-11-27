@@ -14,6 +14,7 @@ from src.bot import (
     callback_router,
     cancel_command,
     extend_command,
+    fragment_check_command,
     list_command,
     reclaim_command,
     start_command,
@@ -243,6 +244,91 @@ async def test_webhook_adapter_and_real_scheduler_trigger(tmp_path: Path) -> Non
             assert done is not None
             assert done.status == "expired_reclaimed"
             assert client_instance.post.await_count == 2
+        finally:
+            service.scheduler.shutdown()
+            store.close()
+
+
+@pytest.mark.asyncio
+async def test_fragment_cookie_session_assign_reclaim_and_check(tmp_path: Path) -> None:
+    base = _make_settings(tmp_path)
+    settings = Settings(
+        bot_token=base.bot_token,
+        owner_id=base.owner_id,
+        api_id=base.api_id,
+        api_hash=base.api_hash,
+        owner_phone=base.owner_phone,
+        telethon_session="",
+        session_path=base.session_path,
+        db_path=base.db_path,
+        timezone=base.timezone,
+        assignment_mode="fragment",
+        fragment_stel_ssid="ssid_val",
+        fragment_stel_token="tok_val",
+        fragment_stel_ton_token="ton_val",
+        fragment_owner_target="@ownerhandle",
+    )
+    assert settings.fragment_cookies == {
+        "stel_ssid": "ssid_val",
+        "stel_token": "tok_val",
+        "stel_ton_token": "ton_val",
+    }
+
+    store = AssignmentStore(settings.db_path)
+    telethon = FakeTelethon()
+    adapter = UsernameLifecycleAdapter(settings)
+
+    async def fake_notify(uid: int, text: str, url: str | None = None) -> bool:
+        return True
+
+    service = AssignmentService(
+        settings=settings,
+        store=store,
+        telethon=telethon,  # type: ignore[arg-type]
+        adapter=adapter,
+        bot_username_getter=lambda: "my_nft_bot",
+        notify_telegram_user=fake_notify,
+    )
+
+    page_resp = MagicMock()
+    page_resp.text = '<html>My Assets <script>var apiUrl="/api?hash=deadbeef1234";</script></html>'
+    page_resp.raise_for_status = MagicMock()
+
+    api_resp = MagicMock()
+    api_resp.content = b'{"ok": true, "message": "Assigned via Fragment"}'
+    api_resp.json.return_value = {"ok": True, "message": "Assigned via Fragment"}
+    api_resp.raise_for_status = MagicMock()
+
+    with patch("src.fragment_adapter.httpx.AsyncClient") as client_cls:
+        client_instance = AsyncMock()
+        client_instance.get = AsyncMock(return_value=page_resp)
+        client_instance.post = AsyncMock(return_value=api_resp)
+        client_cls.return_value.__aenter__.return_value = client_instance
+
+        # 1. /fragment_check command reports active session
+        check_up = _make_update(user_id=settings.owner_id)
+        await fragment_check_command(check_up, _make_context(settings, service))
+        check_msg = check_up.effective_message.reply_text.call_args[0][0]
+        assert "Fragment Session [OK]" in check_msg
+        assert "deadbeef1234" in check_msg
+
+        # 2. Assign + accept + reclaim calls Fragment API
+        service.scheduler.start()
+        try:
+            created = await service.create_and_send_request(
+                raw_target="+15551234567",
+                raw_username="@fragnft",
+                raw_timeline="1h",
+            )
+            accepted = await service.accept_request(created.assignment.token, 555000111)
+            assert accepted.lifecycle.automated is True
+            assert "Assigned via Fragment" in accepted.lifecycle.summary
+
+            reclaimed = await service.reclaim_assignment(accepted.assignment.id, reason="expired")
+            assert reclaimed.assignment.status == "expired_reclaimed"
+            assert client_instance.post.await_count == 2
+            last_call_kwargs = client_instance.post.call_args_list[-1].kwargs
+            assert last_call_kwargs["data"]["assign_to"] == "@ownerhandle"
         finally:
             service.scheduler.shutdown()
             store.close()

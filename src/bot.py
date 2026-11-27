@@ -51,6 +51,7 @@ FORMAT_GUIDE = (
     "  /extend <id_or_@username> <timeline> - Extend active timer\n"
     "  /cancel <id_or_@username> - Cancel pending request\n"
     "  /status <id_or_@username> - Detailed status\n"
+    "  /fragment_check - Check Fragment cookie session\n"
     "  /format - Show this guide"
 )
 
@@ -515,6 +516,15 @@ async def callback_router(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
         )
 
 
+@owner_only
+async def fragment_check_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    assert update.effective_message is not None
+    service: AssignmentService = context.bot_data["service"]
+    ok, msg = await service.adapter.fragment_web.check_session()
+    status_label = "OK" if ok else "NOT READY"
+    await update.effective_message.reply_text(f"Fragment Session [{status_label}]:\n{msg}")
+
+
 def build_application(settings: Settings, service: AssignmentService) -> Application:
     app = Application.builder().token(settings.bot_token).build()
     app.bot_data["settings"] = settings
@@ -542,5 +552,6 @@ def build_application(settings: Settings, service: AssignmentService) -> Applica
     app.add_handler(CommandHandler("extend", extend_command))
     app.add_handler(CommandHandler("cancel", cancel_command))
     app.add_handler(CommandHandler("status", status_command))
+    app.add_handler(CommandHandler("fragment_check", fragment_check_command))
     app.add_handler(CallbackQueryHandler(callback_router))
     return app
